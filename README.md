@@ -1,4 +1,8 @@
+<div align="center">
+
 # ur5e-policy-deploy
+
+**Real-time execution of VLA action chunks on a UR5e, in C++ and ros2_control**
 
 [![chunk_core CI](https://github.com/sree2334/ur5e-policy-deploy/actions/workflows/chunk_core.yml/badge.svg)](https://github.com/sree2334/ur5e-policy-deploy/actions/workflows/chunk_core.yml)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus)
@@ -6,64 +10,99 @@
 ![MuJoCo](https://img.shields.io/badge/sim-MuJoCo-orange)
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-**Running a VLA policy on a robot arm is a real-time systems problem.** Policies like SmolVLA
-and ACT output a chunk of 50 to 100 future joint targets every 50 to 400 ms; the arm needs a
-new command every 1 ms. This repo is a real-time-safe ros2_control controller for a UR5e that
-closes that gap: inference in its own thread, a wait-free chunk handoff, latency-aware chunk
-execution, and smooth 1 kHz upsampling with velocity and acceleration limits. A MuJoCo
-benchmark measures how inference latency and execution strategy change task success.
-All results are sim-to-sim and labelled as such.
+</div>
 
-> **Status:** `chunk_core` library done, with 23 tests and CI (ASan/UBSan, TSan, no-allocation
-> check). The ros2_control plugin, MuJoCo simulation and benchmark come next.
+Policies like SmolVLA and ACT output a chunk of 50 to 100 future joint targets every 50 to
+400 ms. The arm needs a new command every 1 ms, and by the time a chunk arrives the observation
+it was planned from is already old. This repo closes that gap: inference in its own thread, a
+wait-free chunk handoff, latency-aware execution strategies, and smooth 1 kHz upsampling with
+velocity and acceleration limits. A MuJoCo benchmark will measure how latency and strategy
+change task success. All results are sim-to-sim and labelled as such.
 
-<!-- 30-60 s video or GIF here once the policy runs in sim. -->
+<p align="center">
+  <img src="docs/img/strategies.png" alt="Joint command over time for four chunk execution strategies against the true trajectory" width="860">
+</p>
 
-## Results
-| Metric | Value |
+<sub>Output of [`strategy_demo`](chunk_core/examples/strategy_demo.cpp): one synthetic chunk
+stream (50-step chunks every 300 ms, 150 ms inference latency, ±0.06 rad disagreement between
+chunks) run through each strategy. Regenerate with `scripts/plot_strategies.py`.</sub>
+
+## Status
+
+| Part | State |
 |---|---|
-| Control tick cost p50 / p99 (temporal ensemble, 100-step chunks) | 0.53 / 0.67 µs (cloud container, non-RT kernel) |
-| Control loop jitter p99 at 1 kHz | TODO |
-| Success vs injected latency, per strategy and policy | TODO |
-| Baseline: upstream JointTrajectoryController with blending | TODO |
+| `chunk_core`: buffer, executor, interpolation (C++17, no ROS) | ✅ Done, 23 tests, CI with ASan/UBSan and TSan |
+| `chunk_controller`: ros2_control plugin at 1 kHz | 🔨 Next |
+| MuJoCo UR5e sim with delay, noise and randomized dynamics | 🔨 Next |
+| Latency × strategy × policy benchmark (ACT, SmolVLA) | ⏳ Later |
 
-## Architecture
+## Results so far
+
+**Strategy comparison** on the synthetic stream above, measured after the first second:
+
+| Strategy | RMS error vs true trajectory | Largest step between ticks |
+|---|---|---|
+| Switch on arrival (what a naive deployment does) | 148.1 mrad | 65.1 mrad |
+| Latency skip | 32.2 mrad | 65.5 mrad |
+| Cross-fade (100 ms) | 31.8 mrad | **2.1 mrad** |
+| Temporal ensemble (ACT, m = 0.01) | **17.2 mrad** | 11.8 mrad |
+
+Using the observation timestamp cuts the error by about 4.6×. Cross-fading removes the jumps
+at each new chunk. Temporal ensembling averages away the disagreement between chunks, but
+still steps a little whenever a chunk joins or leaves the average. Limits are off here so that
+the strategies themselves are visible.
+
+**Control tick cost:** 0.53 µs p50, 0.67 µs p99 (temporal ensemble, 100-step chunks, cloud
+container, non-RT kernel). Loop jitter and task success come with the sim.
+
+## How it works
+
+```mermaid
+flowchart LR
+    obs["Camera + joint state"] --> inf["Inference node<br/>Python, 10-50 Hz"]
+    inf -- "ActionChunk<br/>(obs time, 50-100 targets)" --> buf[["Wait-free<br/>triple buffer"]]
+    subgraph rt["chunk_controller: real-time thread, 1 kHz"]
+        buf --> ex["Executor<br/>4 strategies"] --> interp["Catmull-Rom<br/>upsampling"] --> lim["Velocity and<br/>acceleration limits"]
+    end
+    lim --> arm["UR5e<br/>(MuJoCo)"]
 ```
- camera + joint state ──► inference node (Python, 10-50 Hz) ──► ActionChunk{t0_obs, 100 × q}
-                                                                      │  wait-free triple buffer
-                                                                      ▼
- UR5e (MuJoCo, 1 kHz) ◄── limits ◄── interpolation ◄── executor (switch / latency-skip /
-                                      (Catmull-Rom)      cross-fade / temporal ensemble)
-                         └──────────── chunk_controller (ros2_control, real-time thread) ──┘
-```
 
-## Layout
-- `chunk_core/`: C++17, no ROS. Wait-free triple buffer, interpolation (hold, linear,
-  Catmull-Rom), executor with four strategies (switch on arrival, latency skip, cross-fade,
-  ACT temporal ensembling) and velocity/acceleration limits. Tests include ThreadSanitizer,
-  ASan/UBSan and a no-allocation check on the control path.
-- `ros2_ws/src/`: chunk_controller (ros2_control plugin), bringup, inference node. *(next)*
-- `sim/`: mujoco_ros2_control with the MuJoCo Menagerie UR5e at 1 kHz, actuator delay,
-  sensor noise, randomized dynamics. *(next)*
-- `bench/`: latency × strategy × policy sweeps. *(later)*
-- `docs/walkthrough/`: design walkthroughs, one per part.
+- **Triple buffer, not a mutex or a queue.** The control thread must never block, and only
+  the newest chunk matters. Each side does a single atomic exchange, so it is wait-free.
+- **Timestamps on observations, not arrivals.** Each chunk carries the time of the
+  observation it was planned from, so the executor knows how stale it is.
+- **No allocation on the control path.** A test replaces `operator new` and fails if
+  `update()` ever allocates.
 
-## Build and test chunk_core
-Needs CMake ≥ 3.16, a C++17 compiler and GoogleTest (`sudo apt install libgtest-dev` on Ubuntu).
+The design trade-offs are in [docs/walkthrough/01-chunk-core.md](docs/walkthrough/01-chunk-core.md).
+
+## Quick start
+
 ```bash
-cmake -S chunk_core -B build && cmake --build build -j && ctest --test-dir build --output-on-failure
-./build/bench_update   # tick-cost benchmark
+sudo apt install cmake g++ libgtest-dev
+cmake -S chunk_core -B build && cmake --build build -j
+ctest --test-dir build --output-on-failure   # 23 tests
+./build/bench_update                         # tick cost per strategy
+./build/strategy_demo > demo.csv && python3 scripts/plot_strategies.py demo.csv strategies.png
 ```
-With sanitizers: add `-DCHUNK_CORE_SANITIZER=address` or `-DCHUNK_CORE_SANITIZER=thread`.
 
-## Design notes
-- Why a triple buffer and not a mutex or a queue, the memory orders, and why each strategy
-  exists: [docs/walkthrough/01-chunk-core.md](docs/walkthrough/01-chunk-core.md).
-- Related upstream work: the ros2_control GSoC 2026 project added trajectory blending to
-  JointTrajectoryController. This repo uses it as the baseline.
+For sanitizer builds, add `-DCHUNK_CORE_SANITIZER=address` or `-DCHUNK_CORE_SANITIZER=thread`.
 
-## What failed
-<!-- e.g. the mid-blend switch jump and the acceleration-limit overshoot, once fixed. -->
+## Repository layout
+
+```
+chunk_core/      C++17 library: triple buffer, executor, interpolation, tests, benchmarks
+ros2_ws/src/     chunk_controller plugin, bringup, inference node        (next)
+sim/             mujoco_ros2_control + MuJoCo Menagerie UR5e at 1 kHz     (next)
+bench/           latency × strategy × policy sweeps                       (later)
+docs/            design walkthroughs and figures
+```
+
+## Related work
+
+The ros2_control GSoC 2026 project added trajectory blending to JointTrajectoryController.
+The benchmark will use it as the baseline.
 
 ## License
+
 Apache 2.0, the same as ros2_control.
