@@ -10,7 +10,7 @@ jobs:
       matrix:
         sanitizer: ["", address, thread]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y libgtest-dev clang-format
       - name: Check formatting
@@ -25,4 +25,4 @@ jobs:
         run: ctest --test-dir build --output-on-failure
       - name: Tick-cost benchmark
         if: matrix.sanitizer == ''
-        run: ./build/bench_update
+        run: ./build/bench_update && ./build/strategy_demo > /dev/null

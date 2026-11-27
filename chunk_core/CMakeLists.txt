@@ -49,3 +49,6 @@ if(CHUNK_CORE_BUILD_TESTS)
     gtest_discover_tests(test_realtime)
   endif()
 endif()
+
+add_executable(strategy_demo examples/strategy_demo.cpp)
+target_link_libraries(strategy_demo chunk_core)
