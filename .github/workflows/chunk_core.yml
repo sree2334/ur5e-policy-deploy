@@ -1,0 +1,28 @@
+name: chunk_core
+on:
+  push:
+  pull_request:
+jobs:
+  build-test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: ["", address, thread]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: sudo apt-get update && sudo apt-get install -y libgtest-dev clang-format
+      - name: Check formatting
+        run: find chunk_core \( -name '*.cpp' -o -name '*.hpp' \) | xargs clang-format --dry-run --Werror
+      - name: Configure
+        run: >
+          cmake -S chunk_core -B build -DCHUNK_CORE_SANITIZER=${{ matrix.sanitizer }}
+          -DCMAKE_BUILD_TYPE=${{ matrix.sanitizer == '' && 'Release' || 'Debug' }}
+      - name: Build
+        run: cmake --build build -j
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+      - name: Tick-cost benchmark
+        if: matrix.sanitizer == ''
+        run: ./build/bench_update

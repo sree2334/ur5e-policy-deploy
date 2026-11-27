@@ -1,0 +1,10 @@
+build/
+install/
+log/
+__pycache__/
+*.onnx
+wandb/
+.vscode/
+.cache/
+compile_commands.json
+.DS_Store
