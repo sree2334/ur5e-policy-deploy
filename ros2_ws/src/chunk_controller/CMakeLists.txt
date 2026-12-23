@@ -47,6 +47,13 @@ if(BUILD_TESTING)
 
   ament_add_gmock(test_chunk_controller test/test_chunk_controller.cpp)
   target_link_libraries(test_chunk_controller chunk_controller)
+
+  find_package(sensor_msgs REQUIRED)
+  ament_add_gmock(test_chunk_controller_cm test/test_chunk_controller_cm.cpp TIMEOUT 60)
+  target_link_libraries(test_chunk_controller_cm
+    controller_manager::controller_manager
+    ${sensor_msgs_TARGETS}
+    ${trajectory_msgs_TARGETS})
 endif()
 
 ament_export_include_directories(include/chunk_controller)

@@ -166,9 +166,16 @@ void ChunkController::on_chunk(const trajectory_msgs::msg::JointTrajectory& msg)
 
 CallbackReturn ChunkController::on_activate(const rclcpp_lifecycle::State&) {
   chunk_core::JointVec q{};
-  for (std::size_t j = 0; j < joints_.size(); ++j) q[j] = state_interfaces_[j].get_value();
-  executor_->reset(q);
-  buffer_.update();  // drop any chunk received while inactive
+  for (std::size_t j = 0; j < joints_.size(); ++j) {
+    const auto value = state_interfaces_[j].get_optional();
+    if (!value || !std::isfinite(*value)) {
+      RCLCPP_ERROR(get_node()->get_logger(), "no valid position for '%s'", joints_[j].c_str());
+      return CallbackReturn::ERROR;
+    }
+    q[j] = *value;
+  }
+  executor_->reset(q);  // hold the current position until the first chunk arrives
+  buffer_.update();     // drop any chunk received while inactive
   return CallbackReturn::SUCCESS;
 }
 
