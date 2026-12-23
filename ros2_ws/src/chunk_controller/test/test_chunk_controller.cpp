@@ -54,7 +54,7 @@ TEST(Conversion, RejectsBadChunks) {
   EXPECT_FALSE(to_chunk(make_msg(10, 10'000'000), {"a", "c"}, c, err));
   EXPECT_THAT(err, testing::HasSubstr("'c'"));
   auto uneven = make_msg(10, 10'000'000);
-  uneven.points[5].time_from_start.nanosec += 1;
+  uneven.points[5].time_from_start.nanosec += 5000;  // 5 us off
   EXPECT_FALSE(to_chunk(uneven, {"a", "b"}, c, err));
   auto nan = make_msg(10, 10'000'000);
   nan.points[3].positions[0] = std::numeric_limits<double>::quiet_NaN();

@@ -90,7 +90,7 @@ TEST(ChunkControllerInControllerManager, ExecutesAPublishedChunk) {
   msg.joint_names = {"j2", "j1"};
   for (int i = 0; i < 50; ++i) {
     trajectory_msgs::msg::JointTrajectoryPoint p;
-    p.time_from_start = rclcpp::Duration(0, static_cast<std::uint32_t>(i) * 100'000'000u);
+    p.time_from_start = rclcpp::Duration::from_nanoseconds(i * 100'000'000LL);
     p.positions = {-0.2, 0.3};
     msg.points.push_back(p);
   }

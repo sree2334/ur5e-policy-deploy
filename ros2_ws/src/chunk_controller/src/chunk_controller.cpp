@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 #include "chunk_controller/conversion.hpp"
 #include "pluginlib/class_list_macros.hpp"
@@ -48,8 +49,9 @@ bool to_chunk(const trajectory_msgs::msg::JointTrajectory& msg,
       error = "point " + std::to_string(i) + " has the wrong number of positions";
       return false;
     }
-    if (ns(p.time_from_start) - ns(msg.points[0].time_from_start) !=
-        static_cast<std::int64_t>(i) * step_ns) {
+    // Allow 1 us of jitter: senders often build time_from_start from floating-point seconds.
+    const std::int64_t expected = static_cast<std::int64_t>(i) * step_ns;
+    if (std::llabs(ns(p.time_from_start) - ns(msg.points[0].time_from_start) - expected) > 1000) {
       error = "points must be evenly spaced in time";
       return false;
     }
