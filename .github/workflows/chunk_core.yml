@@ -44,3 +44,24 @@ jobs:
           cmake --build build-sim -j
       - name: Smoke run (2 seeds)
         run: ./build-sim/ur5e_bench sim/models/universal_robots_ur5e/scene.xml 2 > smoke.csv && wc -l smoke.csv
+
+  ros2-controller:
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install dependencies
+        run: |
+          apt-get update
+          rosdep update --rosdistro jazzy
+          rosdep install --from-paths ros2_ws/src --ignore-src -y --rosdistro jazzy
+      - name: Build
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          cd ros2_ws && colcon build --event-handlers console_direct+
+      - name: Test
+        shell: bash
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          cd ros2_ws && colcon test --event-handlers console_direct+ && colcon test-result --verbose

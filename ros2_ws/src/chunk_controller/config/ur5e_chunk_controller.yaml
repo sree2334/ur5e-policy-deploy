@@ -1,0 +1,23 @@
+# Example: chunk_controller on a UR5e at 1 kHz. An inference node publishes chunks as
+# trajectory_msgs/JointTrajectory on /chunk_controller/chunk, stamped with the observation time.
+controller_manager:
+  ros__parameters:
+    update_rate: 1000
+    chunk_controller:
+      type: chunk_controller/ChunkController
+
+chunk_controller:
+  ros__parameters:
+    joints:
+      - shoulder_pan_joint
+      - shoulder_lift_joint
+      - elbow_joint
+      - wrist_1_joint
+      - wrist_2_joint
+      - wrist_3_joint
+    strategy: cross_fade        # switch_on_arrival | latency_skip | cross_fade | temporal_ensemble
+    interpolation: catmull_rom  # zero_order_hold | linear | catmull_rom
+    blend_ms: 100.0
+    ensemble_m: 0.01
+    max_velocity: [3.14, 3.14, 3.14, 3.14, 3.14, 3.14]
+    max_acceleration: [15.0, 15.0, 15.0, 15.0, 15.0, 15.0]

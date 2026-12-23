@@ -1,0 +1,7 @@
+<library path="chunk_controller">
+  <class name="chunk_controller/ChunkController" type="chunk_controller::ChunkController"
+         base_class_type="controller_interface::ControllerInterface">
+    <description>Executes action chunks (trajectory_msgs/JointTrajectory, stamped with the
+      observation time) through chunk_core's wait-free buffer and executor.</description>
+  </class>
+</library>
