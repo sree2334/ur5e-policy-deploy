@@ -160,6 +160,39 @@ TEST(Executor, AccelerationLimitIsRespected) {
   }
 }
 
+TEST(Executor, AccelerationLimitDoesNotOvershootAStep) {
+  // A new chunk 0.1 rad away from the current command: the limited command must settle on
+  // it without passing it (an acceleration limit alone overshoots and rings here).
+  auto cfg = config(Strategy::kSwitchOnArrival);
+  cfg.max_acceleration.fill(15.0);
+  ChunkExecutor ex(cfg);
+  ex.reset(JointVec{});
+  const auto c = line_chunk(0, 0.0, 0.1);
+  double q = 0.0;
+  for (std::int64_t t = 0; t < 1000 * kMs; t += kMs) {
+    q = ex.update(t, t == 0 ? &c : nullptr)[0];
+    EXPECT_LE(q, 0.1 + 1e-5);  // float rounding on the last tick only
+  }
+  EXPECT_NEAR(q, 0.1, 1e-9);
+}
+
+TEST(Executor, AccelerationLimitTracksAMovingTargetWithoutLag) {
+  // A smooth ramp within the limits must be followed exactly once caught up.
+  auto cfg = config(Strategy::kLatencySkip);
+  cfg.max_acceleration.fill(15.0);
+  ChunkExecutor ex(cfg);
+  ex.reset(JointVec{});
+  const auto c = line_chunk(0, 0.5);
+  double q = 0.0;
+  std::uint64_t limited_after_catch_up = 0;
+  for (std::int64_t t = 0; t <= 1000 * kMs; t += kMs) {
+    q = ex.update(t, t == 0 ? &c : nullptr)[0];
+    if (t == 500 * kMs) limited_after_catch_up = ex.stats().limited_ticks;
+  }
+  EXPECT_NEAR(q, 0.5, 1e-6);
+  EXPECT_EQ(ex.stats().limited_ticks, limited_after_catch_up);  // limited only while starting
+}
+
 TEST(Executor, IgnoresChunksWithTheWrongJointCount) {
   ChunkExecutor ex(config(Strategy::kLatencySkip));
   ex.reset(JointVec{});

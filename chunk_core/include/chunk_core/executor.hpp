@@ -64,7 +64,7 @@ class ChunkExecutor {
  private:
   void accept(std::int64_t now_ns, const ActionChunk& chunk) noexcept;
   JointVec target(std::int64_t now_ns) const noexcept;
-  void apply_limits(JointVec& q) noexcept;
+  void apply_limits(JointVec& q, const JointVec& q_prev) noexcept;
 
   const ActionChunk& newest() const noexcept { return history_[(head_ + kHistory - 1) % kHistory]; }
 

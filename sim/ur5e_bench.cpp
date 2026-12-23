@@ -113,8 +113,7 @@ Result run_episode(const mjModel* base, Strategy strategy, double latency_s, uns
   cfg.joints = kJ;
   for (int j = 0; j < kJ; ++j) {
     cfg.max_velocity[j] = kPi;  // UR5e joint speed limit
-    // No acceleration limit: the executor's limiter has no braking term yet, so it overshoots
-    // and rings on the steps at chunk boundaries (see README, open issues).
+    cfg.max_acceleration[j] = 15.0;
   }
   ChunkExecutor ex(cfg);
   JointVec q0{};

@@ -102,17 +102,31 @@ JointVec ChunkExecutor::target(std::int64_t now_ns) const noexcept {
   return newest().actions[0];  // unreachable; keeps -Wreturn-type quiet
 }
 
-void ChunkExecutor::apply_limits(JointVec& q) noexcept {
+void ChunkExecutor::apply_limits(JointVec& q, const JointVec& q_prev) noexcept {
   const double dt = static_cast<double>(config_.control_period_ns) * 1e-9;
   bool limited = false;
   for (std::size_t j = 0; j < config_.joints; ++j) {
-    double v = (q[j] - command_[j]) / dt;
+    const double e = q[j] - command_[j];
+    double v = e / dt;
+    const double amax = config_.max_acceleration[j];
+    if (amax > 0.0) {
+      // Close the gap no faster than allows stopping on the target: track the target's own
+      // velocity plus a braking-limited correction. Without this, a step at a chunk boundary
+      // is approached at full speed and overshoots, and the limit rings.
+      const double v_target = (q[j] - q_prev[j]) / dt;
+      const double gap = q_prev[j] - command_[j];  // how far behind the target we were
+      // Discrete braking curve: the fastest speed from which steps of amax * dt still stop
+      // within |e|.
+      const double adt = amax * dt;
+      const double v_brake = adt * (std::sqrt(0.25 + 2.0 * std::abs(gap) / (adt * dt)) - 0.5);
+      const double v_close = std::min(std::abs(gap) / dt, v_brake);
+      v = v_target + std::copysign(v_close, gap);
+    }
     const double vmax = config_.max_velocity[j];
     if (vmax > 0.0 && std::abs(v) > vmax) {
       v = std::copysign(vmax, v);
       limited = true;
     }
-    const double amax = config_.max_acceleration[j];
     if (amax > 0.0) {
       const double a = (v - velocity_[j]) / dt;
       if (std::abs(a) > amax) {
@@ -133,13 +147,15 @@ const JointVec& ChunkExecutor::update(std::int64_t now_ns, const ActionChunk* ne
     accept(now_ns, *new_chunk);
   }
   JointVec q = hold_;
+  JointVec q_prev = hold_;  // target one tick earlier, for the target's own velocity
   if (count_ > 0) {
     q = target(now_ns);
+    q_prev = target(now_ns - config_.control_period_ns);
     if (now_ns >= newest().end_ns()) {
       ++stats_.underrun_ticks;
     }
   }
-  apply_limits(q);
+  apply_limits(q, q_prev);
   command_ = q;
   return command_;
 }

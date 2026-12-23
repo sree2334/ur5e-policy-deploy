@@ -31,7 +31,7 @@ chunks) run through each strategy. Regenerate with `scripts/plot_strategies.py`.
 
 | Part | State |
 |---|---|
-| `chunk_core`: buffer, executor, interpolation (C++17, no ROS) | ✅ Done, 23 tests, CI with ASan/UBSan and TSan |
+| `chunk_core`: buffer, executor, interpolation (C++17, no ROS) | ✅ Done, 25 tests, CI with ASan/UBSan and TSan |
 | `chunk_controller`: ros2_control plugin at 1 kHz | 🔨 Next |
 | MuJoCo UR5e closed-loop benchmark: latency × strategy, randomized arm | ✅ Done, synthetic policy |
 | Same benchmark with trained policies (ACT, SmolVLA) | ⏳ Later |
@@ -69,23 +69,29 @@ randomizes actuator gains (±20%), joint damping (0.5 to 2×) and gravity compen
 | Latency | Switch on arrival | Latency skip | Cross-fade | Temporal ensemble |
 |---|---|---|---|---|
 | 0 ms | 90% | 90% | 95% | **100%** |
-| 50 ms | 60% | 90% | 95% | **100%** |
-| 100 ms | 0% | 95% | 100% | **100%** |
+| 50 ms | 75% | 95% | 95% | **100%** |
+| 100 ms | 50% | 100% | 100% | **100%** |
+| 150 ms | 0% | 100% | 100% | **100%** |
 | 400 ms | 0% | 95% | 100% | **100%** |
 
-Executing a chunk from its first step fails as soon as inference takes 100 ms, because the arm
-then runs a plan that is already 100 ms old. Skipping the stale steps fixes that. Temporal
-ensembling also keeps the gripper about 2.5× closer to the target during holds (2.4 mm against
-6 mm), because it averages out the error that each new chunk brings.
+- **Executing a chunk from its first step fails once inference takes 150 ms**, because the arm
+  then runs a plan that is already 150 ms old. Skipping the stale steps fixes that.
+- **Temporal ensembling keeps the gripper about 2.5× closer to the target** during holds
+  (2.4 mm against 6 mm), because it averages out the error each new chunk brings.
+- **Cross-fading produces commands the arm can follow as they are:** the velocity and
+  acceleration limiter acts on about 1% of ticks, against about 25% for the other strategies,
+  which jump a little at every chunk boundary.
 
-The policy here is synthetic so that latency can be swept on its own: every 200 ms it plans from
-the observed joint state along the reference motion, and each chunk carries a random offset
-(σ = 6 mrad per joint). Menagerie's position servos lag a real UR5e by about 200 ms, so their
-stiffness is raised 10×. Full data in [`results/ur5e_bench.csv`](results/ur5e_bench.csv).
+The policy is synthetic so that latency can be swept on its own: every 200 ms it plans from the
+observed joint state along the reference motion, and each chunk carries a random offset
+(σ = 6 mrad per joint). Limits are π rad/s and 15 rad/s² per joint. Menagerie's position servos
+lag a real UR5e by about 200 ms, so their stiffness is raised 10×. Full data in
+[`results/ur5e_bench.csv`](results/ur5e_bench.csv).
 
-**Open issue found by the benchmark:** the executor's acceleration limit has no braking term,
-so on a step at a chunk boundary it overshoots and rings. The benchmark runs with the velocity
-limit only until the limiter plans its stop.
+**Bug the benchmark found:** the first version of the acceleration limit had no braking term, so
+on a step at a chunk boundary it approached at full speed, overshot and rang (hold errors above
+10 cm). The limiter now tracks the target's own velocity and closes any gap along a discrete
+braking curve; two new tests cover the step and the moving target.
 
 ## How it works
 
@@ -113,7 +119,7 @@ The design trade-offs are in [docs/walkthrough/01-chunk-core.md](docs/walkthroug
 ```bash
 sudo apt install cmake g++ libgtest-dev
 cmake -S chunk_core -B build && cmake --build build -j
-ctest --test-dir build --output-on-failure   # 23 tests
+ctest --test-dir build --output-on-failure   # 25 tests
 ./build/bench_update                         # tick cost per strategy
 ./build/strategy_demo > demo.csv && python3 scripts/plot_strategies.py demo.csv strategies.png
 ```
