@@ -32,7 +32,7 @@ chunks) run through each strategy. Regenerate with `scripts/plot_strategies.py`.
 | Part | State |
 |---|---|
 | `chunk_core`: buffer, executor, interpolation (C++17, no ROS) | ✅ Done, 25 tests, CI with ASan/UBSan and TSan |
-| `chunk_controller`: ros2_control plugin at 1 kHz | 🔨 Next |
+| `chunk_controller`: ros2_control plugin at 1 kHz | ✅ Done, end-to-end test with controller_manager and mock hardware, CI on ROS 2 Jazzy |
 | MuJoCo UR5e closed-loop benchmark: latency × strategy, randomized arm | ✅ Done, synthetic policy |
 | Same benchmark with trained policies (ACT, SmolVLA) | ⏳ Later |
 
@@ -126,6 +126,19 @@ ctest --test-dir build --output-on-failure   # 25 tests
 
 For sanitizer builds, add `-DCHUNK_CORE_SANITIZER=address` or `-DCHUNK_CORE_SANITIZER=thread`.
 
+ROS 2 Jazzy controller:
+
+```bash
+source /opt/ros/jazzy/setup.bash
+rosdep install --from-paths ros2_ws/src --ignore-src -y
+cd ros2_ws && colcon build && colcon test && colcon test-result --verbose
+```
+
+The controller subscribes to `~/chunk` (`trajectory_msgs/JointTrajectory`). The header stamp is
+the time of the observation the chunk was planned from, and the points are evenly spaced. An
+example UR5e configuration is in
+[`ros2_ws/src/chunk_controller/config`](ros2_ws/src/chunk_controller/config/ur5e_chunk_controller.yaml).
+
 MuJoCo benchmark (about 20 s on two cores):
 
 ```bash
@@ -141,7 +154,7 @@ python3 scripts/plot_benchmark.py results/ur5e_bench.csv latency_benchmark.png
 
 ```
 chunk_core/      C++17 library: triple buffer, executor, interpolation, tests, benchmarks
-ros2_ws/src/     chunk_controller plugin, bringup, inference node        (next)
+ros2_ws/src/     chunk_controller: ros2_control plugin, example UR5e config
 sim/             closed-loop MuJoCo benchmark with the Menagerie UR5e
 results/         benchmark data
 docs/            design walkthroughs and figures
