@@ -26,3 +26,21 @@ jobs:
       - name: Tick-cost benchmark
         if: matrix.sanitizer == ''
         run: ./build/bench_update && ./build/strategy_demo > /dev/null
+
+  sim-benchmark:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install MuJoCo
+        run: pip install mujoco
+      - name: Fetch UR5e model
+        run: ./scripts/fetch_ur5e.sh
+      - name: Build
+        run: |
+          cmake -S sim -B build-sim -DMUJOCO_DIR=$(python -c "import mujoco, os; print(os.path.dirname(mujoco.__file__))")
+          cmake --build build-sim -j
+      - name: Smoke run (2 seeds)
+        run: ./build-sim/ur5e_bench sim/models/universal_robots_ur5e/scene.xml 2 > smoke.csv && wc -l smoke.csv

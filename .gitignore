@@ -8,3 +8,4 @@ wandb/
 .cache/
 compile_commands.json
 .DS_Store
+sim/models/

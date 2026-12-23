@@ -16,8 +16,8 @@ Policies like SmolVLA and ACT output a chunk of 50 to 100 future joint targets e
 400 ms. The arm needs a new command every 1 ms, and by the time a chunk arrives the observation
 it was planned from is already old. This repo closes that gap: inference in its own thread, a
 wait-free chunk handoff, latency-aware execution strategies, and smooth 1 kHz upsampling with
-velocity and acceleration limits. A MuJoCo benchmark will measure how latency and strategy
-change task success. All results are sim-to-sim and labelled as such.
+velocity and acceleration limits. A closed-loop MuJoCo benchmark measures how latency and
+strategy change task success. All results are sim-to-sim and labelled as such.
 
 <p align="center">
   <img src="docs/img/strategies.png" alt="Joint command over time for four chunk execution strategies against the true trajectory" width="860">
@@ -33,8 +33,8 @@ chunks) run through each strategy. Regenerate with `scripts/plot_strategies.py`.
 |---|---|
 | `chunk_core`: buffer, executor, interpolation (C++17, no ROS) | ✅ Done, 23 tests, CI with ASan/UBSan and TSan |
 | `chunk_controller`: ros2_control plugin at 1 kHz | 🔨 Next |
-| MuJoCo UR5e sim with delay, noise and randomized dynamics | 🔨 Next |
-| Latency × strategy × policy benchmark (ACT, SmolVLA) | ⏳ Later |
+| MuJoCo UR5e closed-loop benchmark: latency × strategy, randomized arm | ✅ Done, synthetic policy |
+| Same benchmark with trained policies (ACT, SmolVLA) | ⏳ Later |
 
 ## Results so far
 
@@ -54,6 +54,38 @@ the strategies themselves are visible.
 
 **Control tick cost:** 0.53 µs p50, 0.67 µs p99 (temporal ensemble, 100-step chunks, cloud
 container, non-RT kernel). Loop jitter and task success come with the sim.
+
+## Closed-loop benchmark in MuJoCo
+
+<p align="center">
+  <img src="docs/img/latency_benchmark.png" alt="Task success and hold error against inference latency for four strategies" width="860">
+</p>
+
+A UR5e from MuJoCo Menagerie runs at 1 kHz with `chunk_core` in the loop. The task is a timed
+reach: the gripper has to be within 1 cm of each of four targets for at least 100 ms of that
+target's 400 ms hold window, as in a grasp on a moving line. 20 seeds per cell; each seed
+randomizes actuator gains (±20%), joint damping (0.5 to 2×) and gravity compensation (90 to 100%).
+
+| Latency | Switch on arrival | Latency skip | Cross-fade | Temporal ensemble |
+|---|---|---|---|---|
+| 0 ms | 90% | 90% | 95% | **100%** |
+| 50 ms | 60% | 90% | 95% | **100%** |
+| 100 ms | 0% | 95% | 100% | **100%** |
+| 400 ms | 0% | 95% | 100% | **100%** |
+
+Executing a chunk from its first step fails as soon as inference takes 100 ms, because the arm
+then runs a plan that is already 100 ms old. Skipping the stale steps fixes that. Temporal
+ensembling also keeps the gripper about 2.5× closer to the target during holds (2.4 mm against
+6 mm), because it averages out the error that each new chunk brings.
+
+The policy here is synthetic so that latency can be swept on its own: every 200 ms it plans from
+the observed joint state along the reference motion, and each chunk carries a random offset
+(σ = 6 mrad per joint). Menagerie's position servos lag a real UR5e by about 200 ms, so their
+stiffness is raised 10×. Full data in [`results/ur5e_bench.csv`](results/ur5e_bench.csv).
+
+**Open issue found by the benchmark:** the executor's acceleration limit has no braking term,
+so on a step at a chunk boundary it overshoots and rings. The benchmark runs with the velocity
+limit only until the limiter plans its stop.
 
 ## How it works
 
@@ -88,13 +120,24 @@ ctest --test-dir build --output-on-failure   # 23 tests
 
 For sanitizer builds, add `-DCHUNK_CORE_SANITIZER=address` or `-DCHUNK_CORE_SANITIZER=thread`.
 
+MuJoCo benchmark (about 20 s on two cores):
+
+```bash
+pip install mujoco matplotlib
+./scripts/fetch_ur5e.sh
+cmake -S sim -B build-sim -DMUJOCO_DIR=$(python3 -c "import mujoco, os; print(os.path.dirname(mujoco.__file__))")
+cmake --build build-sim -j
+./build-sim/ur5e_bench sim/models/universal_robots_ur5e/scene.xml 20 > results/ur5e_bench.csv
+python3 scripts/plot_benchmark.py results/ur5e_bench.csv latency_benchmark.png
+```
+
 ## Repository layout
 
 ```
 chunk_core/      C++17 library: triple buffer, executor, interpolation, tests, benchmarks
 ros2_ws/src/     chunk_controller plugin, bringup, inference node        (next)
-sim/             mujoco_ros2_control + MuJoCo Menagerie UR5e at 1 kHz     (next)
-bench/           latency × strategy × policy sweeps                       (later)
+sim/             closed-loop MuJoCo benchmark with the Menagerie UR5e
+results/         benchmark data
 docs/            design walkthroughs and figures
 ```
 
