@@ -4,7 +4,7 @@
 
 **Real-time execution of VLA action chunks on a UR5e, in C++ and ros2_control**
 
-[![chunk_core CI](https://github.com/sree2334/ur5e-policy-deploy/actions/workflows/chunk_core.yml/badge.svg)](https://github.com/sree2334/ur5e-policy-deploy/actions/workflows/chunk_core.yml)
+[![chunk_core CI](https://github.com/sree2334/ur5e-moving-line-control/actions/workflows/chunk_core.yml/badge.svg)](https://github.com/sree2334/ur5e-moving-line-control/actions/workflows/chunk_core.yml)
 ![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?logo=cplusplus)
 ![ROS 2 Jazzy](https://img.shields.io/badge/ROS%202-Jazzy-22314E?logo=ros)
 ![MuJoCo](https://img.shields.io/badge/sim-MuJoCo-orange)
