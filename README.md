@@ -1,6 +1,6 @@
 <div align="center">
 
-# ur5e-policy-deploy
+# Real-Time UR5e Control for Moving-Line Tasks
 
 **Real-time execution of VLA action chunks on a UR5e, in C++ and ros2_control**
 
@@ -11,6 +11,9 @@
 [![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
 </div>
+
+On a moving line, a robot arm has to be in the right place at the right moment, even when the AI
+model that guides it answers late. This project keeps a UR5e on time in simulation.
 
 Policies like SmolVLA and ACT output a chunk of 50 to 100 future joint targets every 50 to
 400 ms. The arm needs a new command every 1 ms, and by the time a chunk arrives the observation
